@@ -12,7 +12,7 @@ import {
 } from "./reconcile-release-ready.mjs";
 
 test("project catalog resolves relative to the release poller", async () => {
-  const catalogText = await readFile(new URL("../../spec/kb/project-repositories.md", import.meta.url), "utf8");
+  const catalogText = await readFile(new URL("../../spec/project-repositories.json", import.meta.url), "utf8");
   const projects = parseProjectCatalog(catalogText);
   assert.deepEqual(projects.get("cloud-agents-repo1-poc"), {
     owner: "Pawel-Lagan_ttpsc",

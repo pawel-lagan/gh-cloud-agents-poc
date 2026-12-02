@@ -14,6 +14,20 @@ fi
 
 workspace="$(git rev-parse --show-toplevel)"
 cd "$workspace"
+catalog_file="${REPOSITORY_CATALOG_FILE:-$workspace/spec/project-repositories.json}"
+
+if ! command -v jq >/dev/null 2>&1; then
+  echo "jq is required to read spec/project-repositories.json." >&2
+  exit 1
+fi
+if [[ -L "$catalog_file" || ! -f "$catalog_file" ]]; then
+  echo "Repository catalog is missing or linked: $catalog_file" >&2
+  exit 1
+fi
+if ! jq -e '(.repositories | type) == "object"' "$catalog_file" >/dev/null; then
+  echo "Repository catalog must contain a repositories object: $catalog_file" >&2
+  exit 1
+fi
 
 # Fail closed unless the external checkouts are ignored by the coordinating repository.
 if ! git check-ignore -q -- workdir/.checkout-guard; then
@@ -33,18 +47,28 @@ fi
 
 declare -A repository_urls=()
 for repository in "$@"; do
-  case "$repository" in
-    cloud-agents-repo1-poc)
-      repository_urls["$repository"]="https://github.com/Pawel-Lagan_ttpsc/cloud-agents-repo1-poc.git"
-      ;;
-    cloud-agents-repo2-poc)
-      repository_urls["$repository"]="https://github.com/Pawel-Lagan_ttpsc/cloud-agents-repo2-poc.git"
-      ;;
-    *)
-      echo "Refusing to clone unknown project repository: $repository" >&2
-      exit 2
-      ;;
-  esac
+  if [[ ! "$repository" =~ ^[A-Za-z0-9][A-Za-z0-9-]*$ ]]; then
+    echo "Refusing invalid project repository name: $repository" >&2
+    exit 2
+  fi
+  if ! entry="$(jq -er --arg name "$repository" '
+    .repositories[$name]
+    | [.owner, .repo, .url]
+    | if all(.[]; type == "string") then @tsv else error("invalid repository entry") end
+  ' "$catalog_file" 2>/dev/null)"; then
+    echo "Refusing to clone unknown project repository: $repository" >&2
+    exit 2
+  fi
+  IFS=$'\t' read -r owner repo url <<< "$entry"
+  if [[ ! "$owner" =~ ^[A-Za-z0-9_.-]+$ || ! "$repo" =~ ^[A-Za-z0-9_.-]+$ || "$repo" != "$repository" ]]; then
+    echo "Refusing invalid owner/repository entry for $repository in $catalog_file" >&2
+    exit 2
+  fi
+  if [[ "$url" != "https://github.com/$owner/$repo.git" ]]; then
+    echo "Refusing unsafe repository URL for $repository in $catalog_file" >&2
+    exit 2
+  fi
+  repository_urls["$repository"]="$url"
 done
 
 token="${CROSS_REPO_TOKEN:-}"

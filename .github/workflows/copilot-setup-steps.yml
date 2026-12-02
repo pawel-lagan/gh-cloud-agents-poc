@@ -12,66 +12,40 @@ jobs:
     permissions:
       contents: read
     steps:
+      - name: Remove previous main repository workspace
+        run: |
+          set -euo pipefail
+          if [[ -z "${GITHUB_WORKSPACE:-}" || -z "${RUNNER_TEMP:-}" || -z "${GITHUB_REPOSITORY:-}" ]]; then
+            echo "GITHUB_WORKSPACE, RUNNER_TEMP, and GITHUB_REPOSITORY must be set." >&2
+            exit 1
+          fi
+
+          repository_name="${GITHUB_REPOSITORY##*/}"
+          runner_work="$(realpath -m -- "$(dirname "$RUNNER_TEMP")")"
+          if [[ -L "$GITHUB_WORKSPACE" ]]; then
+            echo "Refusing to remove a symlinked repository workspace: $GITHUB_WORKSPACE" >&2
+            exit 1
+          fi
+          workspace="$(realpath -m -- "$GITHUB_WORKSPACE")"
+          if [[ "$workspace" == "/" || "$workspace" == "$runner_work" || "${workspace##*/}" != "$repository_name" ]]; then
+            echo "Refusing to remove unexpected repository workspace: $workspace" >&2
+            exit 1
+          fi
+          case "$workspace" in
+            "$runner_work"/*) ;;
+            *)
+              echo "Refusing to remove a workspace outside the runner work directory: $workspace" >&2
+              exit 1
+              ;;
+          esac
+
+          rm -rf -- "$workspace"
+          mkdir -p -- "$workspace"
       - name: Check out the resumed PR revision
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           clean: false
           persist-credentials: false
-      - name: Restore target repositories selected by the PR
-        env:
-          CROSS_REPO_TOKEN: ${{ secrets.CROSS_REPO_TOKEN }}
-          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-          GITHUB_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          if [[ -z "$DEFAULT_BRANCH" ]] || ! git check-ref-format --branch "$DEFAULT_BRANCH" >/dev/null; then
-            echo "Could not determine a valid default branch for this repository." >&2
-            exit 1
-          fi
-
-          base_ref="refs/remotes/origin/$DEFAULT_BRANCH"
-          if ! git show-ref --verify --quiet "$base_ref"; then
-            # Checkout credentials are intentionally not persisted; authenticate this fetch only.
-            authorization="basic $(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 | tr -d '\r\n')"
-            GIT_TERMINAL_PROMPT=0 \
-              GIT_CONFIG_COUNT=1 \
-              GIT_CONFIG_KEY_0='http.https://github.com/.extraheader' \
-              GIT_CONFIG_VALUE_0="AUTHORIZATION: $authorization" \
-              git fetch --no-tags origin "+refs/heads/$DEFAULT_BRANCH:$base_ref"
-            unset authorization
-          fi
-
-          changed_files_output="$(git diff --name-only "$base_ref...HEAD")"
-          mapfile -t changed_files <<< "$changed_files_output"
-          declare -A repositories=()
-          declare -A changes=()
-          for path in "${changed_files[@]}"; do
-            if [[ "$path" =~ ^spec/([0-9]{4}-[^/]+)/task/([^/]+)/spec\.md$ ]]; then
-              changes["${BASH_REMATCH[1]}"]=1
-              repositories["${BASH_REMATCH[2]}"]=1
-            fi
-          done
-
-          if (( ${#repositories[@]} == 0 )); then
-            echo "The resumed PR contains no repository task specs; only workdir/ will be cleared."
-          fi
-          if (( ${#repositories[@]} > 0 && ${#changes[@]} != 1 )); then
-            echo "Expected task specs from exactly one change in the resumed PR." >&2
-            exit 1
-          fi
-
-          targets=()
-          if (( ${#repositories[@]} > 0 )); then
-            mapfile -t targets < <(printf '%s\n' "${!repositories[@]}" | sort)
-          fi
-          trusted_helper="$(mktemp "$RUNNER_TEMP/checkout-spec-targets.XXXXXX.sh")"
-          trap 'rm -f -- "$trusted_helper"' EXIT
-          git show "$base_ref:.github/scripts/checkout-spec-targets.sh" > "$trusted_helper"
-          if (( ${#targets[@]} > 0 )); then
-            bash "$trusted_helper" --clean-workdir "${targets[@]}"
-          else
-            bash "$trusted_helper" --clean-workdir
-          fi
       - name: Report setup environment
         run: echo "Copilot setup steps are running on $RUNNER_NAME ($RUNNER_OS)."

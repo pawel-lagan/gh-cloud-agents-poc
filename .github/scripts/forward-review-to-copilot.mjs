@@ -118,9 +118,16 @@ export function resolveSpecificationScope(files, repositoryCatalog) {
   if (workdirChange) {
     throw new Error(`Specification PR must not contain ignored workdir/ content: ${workdirChange.filename ?? workdirChange.previous_filename}`);
   }
-  const allowedTargets = new Set(
-    [...repositoryCatalog.matchAll(/^\|\s*`([^`]+)`\s*\|/gm)].map((match) => match[1]),
-  );
+  let catalog;
+  try {
+    catalog = typeof repositoryCatalog === "string" ? JSON.parse(repositoryCatalog) : repositoryCatalog;
+  } catch {
+    throw new Error("Repository catalog is not valid JSON");
+  }
+  if (!catalog?.repositories || typeof catalog.repositories !== "object" || Array.isArray(catalog.repositories)) {
+    throw new Error("Repository catalog must contain a repositories object");
+  }
+  const allowedTargets = new Set(Object.keys(catalog.repositories));
 
   const parsed = files.map((file) => ({ file, match: SPEC_PATH.exec(file.filename ?? "") }));
   if (parsed.every(({ match }) => !match)) return null;
@@ -249,7 +256,7 @@ async function run() {
 
   const filesUrl = apiUrl(`repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/pulls/${pullNumber}/files?per_page=100`);
   const files = await githubPages(filesUrl, apiToken);
-  const catalog = await readFile(new URL("../../spec/kb/project-repositories.md", import.meta.url), "utf8");
+  const catalog = await readFile(new URL("../../spec/project-repositories.json", import.meta.url), "utf8");
   const scope = resolveSpecificationScope(files, catalog);
   if (!scope) {
     console.log(`Ignoring review #${review.id}: PR #${pullNumber} is not a specification change`);

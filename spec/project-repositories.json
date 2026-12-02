@@ -1,0 +1,17 @@
+{
+  "description": "Known project repositories and their responsibilities. This catalog is not necessarily complete.",
+  "repositories": {
+    "cloud-agents-repo1-poc": {
+      "owner": "Pawel-Lagan_ttpsc",
+      "repo": "cloud-agents-repo1-poc",
+      "url": "https://github.com/Pawel-Lagan_ttpsc/cloud-agents-repo1-poc.git",
+      "responsibility": "Backend microservice."
+    },
+    "cloud-agents-repo2-poc": {
+      "owner": "Pawel-Lagan_ttpsc",
+      "repo": "cloud-agents-repo2-poc",
+      "url": "https://github.com/Pawel-Lagan_ttpsc/cloud-agents-repo2-poc.git",
+      "responsibility": "Frontend repository."
+    }
+  }
+}

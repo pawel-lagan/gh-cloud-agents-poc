@@ -16,11 +16,23 @@ import {
 const WRITE_PERMISSIONS = new Set(["admin", "write"]);
 const APPROVAL_METADATA = /^\s*(?:[-*]\s*)?(?:Status|Approved by|Approval date|Approved revision\/commit|Release-ready evidence)\s*:/i;
 
-export function parseProjectCatalog(markdown) {
+export function parseProjectCatalog(json) {
+  let catalog;
+  try {
+    catalog = typeof json === "string" ? JSON.parse(json) : json;
+  } catch {
+    throw new Error("Project repository catalog is not valid JSON");
+  }
+  if (!catalog?.repositories || typeof catalog.repositories !== "object" || Array.isArray(catalog.repositories)) {
+    throw new Error("Project repository catalog must contain a repositories object");
+  }
+
   const projects = new Map();
-  for (const line of markdown.split(/\r?\n/)) {
-    const match = line.match(/^\|\s*`([^`]+)`\s*\|\s*\[([^/]+)\/([^\]]+)\]\(/);
-    if (match) projects.set(match[1], { owner: match[2], repo: match[3] });
+  for (const [name, project] of Object.entries(catalog.repositories)) {
+    if (typeof project?.owner !== "string" || typeof project?.repo !== "string") {
+      throw new Error(`Project repository catalog entry is invalid: ${name}`);
+    }
+    projects.set(name, { owner: project.owner, repo: project.repo });
   }
   return projects;
 }
@@ -196,7 +208,7 @@ async function main() {
   const crossRepoToken = requiredEnv("CROSS_REPO_TOKEN");
   const relayToken = crossRepoToken;
   const repoInfo = await githubJson(apiUrl(`repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`), apiToken);
-  const catalogText = await readFile(new URL("../../spec/kb/project-repositories.md", import.meta.url), "utf8");
+  const catalogText = await readFile(new URL("../../spec/project-repositories.json", import.meta.url), "utf8");
   const projects = parseProjectCatalog(catalogText);
   const parentPullsUrl = apiUrl(`repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/pulls?state=open&base=${encodeURIComponent(repoInfo.default_branch)}&per_page=100`);
   const parentPulls = await githubPages(parentPullsUrl, apiToken);

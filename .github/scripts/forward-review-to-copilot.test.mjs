@@ -11,12 +11,22 @@ import {
   resolveSpecificationScope,
 } from "./forward-review-to-copilot.mjs";
 
-const catalog = [
-  "| Repository | URL | Responsibility |",
-  "|---|---|---|",
-  "| `cloud-agents-repo1-poc` | https://example.test/one | Backend |",
-  "| `cloud-agents-repo2-poc` | https://example.test/two | Frontend |",
-].join("\n");
+const catalog = JSON.stringify({
+  repositories: {
+    "cloud-agents-repo1-poc": {
+      owner: "example",
+      repo: "cloud-agents-repo1-poc",
+      url: "https://github.com/example/cloud-agents-repo1-poc.git",
+      responsibility: "Backend",
+    },
+    "cloud-agents-repo2-poc": {
+      owner: "example",
+      repo: "cloud-agents-repo2-poc",
+      url: "https://github.com/example/cloud-agents-repo2-poc.git",
+      responsibility: "Frontend",
+    },
+  },
+});
 
 test("APPROVED review state or an exact approved summary is the acceptance signal", () => {
   assert.equal(isApprovedReview("approved"), true);
@@ -76,8 +86,8 @@ test("the Cloud Agent orchestrator explicitly enables custom-agent delegation", 
 });
 
 test("the repository catalog resolves relative to the relay script", async () => {
-  const catalog = await readFile(new URL("../../spec/kb/project-repositories.md", import.meta.url), "utf8");
-  assert.match(catalog, /cloud-agents-repo1-poc/);
+  const catalog = JSON.parse(await readFile(new URL("../../spec/project-repositories.json", import.meta.url), "utf8"));
+  assert.equal(catalog.repositories["cloud-agents-repo1-poc"].url, "https://github.com/Pawel-Lagan_ttpsc/cloud-agents-repo1-poc.git");
 });
 
 test("scope accepts all PR files outside workdir while reviewing only spec files", () => {
