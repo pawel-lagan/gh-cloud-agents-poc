@@ -1,0 +1,9 @@
+version: '2.4'
+services:
+  runner:
+    build: ./
+    init: true
+    stop_grace_period: 30s
+    privileged: true
+    volumes:
+      - ~/apps/runner-data:/home/runner
