@@ -1,18 +1,19 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ $# -eq 0 ]]; then
-  echo "Usage: checkout-spec-targets.sh <catalog-repository> [...]" >&2
+clean_workdir=0
+if [[ "${1:-}" == "--clean-workdir" ]]; then
+  clean_workdir=1
+  shift
+fi
+
+if [[ $# -eq 0 && "$clean_workdir" -eq 0 ]]; then
+  echo "Usage: checkout-spec-targets.sh [--clean-workdir] <catalog-repository> [...]" >&2
   exit 2
 fi
 
 workspace="$(git rev-parse --show-toplevel)"
 cd "$workspace"
-token="${CROSS_REPO_TOKEN:-}"
-if [[ -z "$token" ]]; then
-  echo "CROSS_REPO_TOKEN is not available. Add it as an Actions and Copilot Agents secret with access to the coordinating and catalog repositories." >&2
-  exit 1
-fi
 
 # Fail closed unless the external checkouts are ignored by the coordinating repository.
 if ! git check-ignore -q -- workdir/.checkout-guard; then
@@ -24,21 +25,42 @@ if [[ -L workdir ]]; then
   echo "Refusing to clone through a workdir symlink." >&2
   exit 1
 fi
-mkdir -p workdir
 
+if [[ -e workdir && ! -d workdir ]]; then
+  echo "Refusing to replace a non-directory workdir path." >&2
+  exit 1
+fi
+
+declare -A repository_urls=()
 for repository in "$@"; do
   case "$repository" in
     cloud-agents-repo1-poc)
-      url="https://github.com/Pawel-Lagan_ttpsc/cloud-agents-repo1-poc.git"
+      repository_urls["$repository"]="https://github.com/Pawel-Lagan_ttpsc/cloud-agents-repo1-poc.git"
       ;;
     cloud-agents-repo2-poc)
-      url="https://github.com/Pawel-Lagan_ttpsc/cloud-agents-repo2-poc.git"
+      repository_urls["$repository"]="https://github.com/Pawel-Lagan_ttpsc/cloud-agents-repo2-poc.git"
       ;;
     *)
       echo "Refusing to clone unknown project repository: $repository" >&2
       exit 2
       ;;
   esac
+done
+
+token="${CROSS_REPO_TOKEN:-}"
+if (( ${#repository_urls[@]} > 0 )) && [[ -z "$token" ]]; then
+  echo "CROSS_REPO_TOKEN is not available. Add it as an Actions and Copilot Agents secret with access to the coordinating and catalog repositories." >&2
+  exit 1
+fi
+
+if [[ "$clean_workdir" -eq 1 && -e workdir ]]; then
+  # workdir is ignored, not a symlink, and is the only path removed here.
+  rm -rf -- workdir
+fi
+mkdir -p workdir
+
+for repository in "$@"; do
+  url="${repository_urls[$repository]}"
 
   destination="workdir/$repository"
   if [[ -e "$destination" ]]; then

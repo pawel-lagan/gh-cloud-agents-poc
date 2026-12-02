@@ -16,11 +16,8 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          clean: false
           persist-credentials: false
-      - name: Clean repository workspace
-        run: |
-          git reset --hard HEAD
-          git clean -ffdx
       - name: Restore target repositories selected by the PR
         env:
           CROSS_REPO_TOKEN: ${{ secrets.CROSS_REPO_TOKEN }}
@@ -57,18 +54,24 @@ jobs:
           done
 
           if (( ${#repositories[@]} == 0 )); then
-            echo "The resumed PR contains no repository task specs; no target checkouts are needed."
-            exit 0
+            echo "The resumed PR contains no repository task specs; only workdir/ will be cleared."
           fi
-          if (( ${#changes[@]} != 1 )); then
+          if (( ${#repositories[@]} > 0 && ${#changes[@]} != 1 )); then
             echo "Expected task specs from exactly one change in the resumed PR." >&2
             exit 1
           fi
 
-          mapfile -t targets < <(printf '%s\n' "${!repositories[@]}" | sort)
+          targets=()
+          if (( ${#repositories[@]} > 0 )); then
+            mapfile -t targets < <(printf '%s\n' "${!repositories[@]}" | sort)
+          fi
           trusted_helper="$(mktemp "$RUNNER_TEMP/checkout-spec-targets.XXXXXX.sh")"
           trap 'rm -f -- "$trusted_helper"' EXIT
           git show "$base_ref:.github/scripts/checkout-spec-targets.sh" > "$trusted_helper"
-          bash "$trusted_helper" "${targets[@]}"
+          if (( ${#targets[@]} > 0 )); then
+            bash "$trusted_helper" --clean-workdir "${targets[@]}"
+          else
+            bash "$trusted_helper" --clean-workdir
+          fi
       - name: Report setup environment
         run: echo "Copilot setup steps are running on $RUNNER_NAME ($RUNNER_OS)."

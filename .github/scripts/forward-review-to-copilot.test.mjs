@@ -62,16 +62,16 @@ test("paginated GitHub API lists are aggregated", async () => {
   assert.equal(requests.length, 2);
 });
 
-test("the discovered Copilot subagent stays identical to its canonical definition", async () => {
-  const canonical = await readFile(new URL("../agents/ai-sdlc/agent.md", import.meta.url));
-  const discovered = await readFile(new URL("../../.agents/agents/ai-sdlc.agent.md", import.meta.url));
-  assert.deepEqual(discovered, canonical);
+test("the ai-sdlc custom agent is defined at its canonical path", async () => {
+  const worker = await readFile(new URL("../agents/ai-sdlc.agent.md", import.meta.url), "utf8");
+  assert.match(worker, /^name: ai-sdlc$/m);
+  assert.match(worker, /^description:/m);
 });
 
 test("the Cloud Agent orchestrator explicitly enables custom-agent delegation", async () => {
   const orchestrator = await readFile(new URL("../agents/multi-repo-ai-sdlc.agent.md", import.meta.url), "utf8");
-  assert.match(orchestrator, /^target: github-copilot$/m);
-  assert.match(orchestrator, /^  - agent$/m);
+  assert.match(orchestrator, /^agents: \["ai-sdlc"\]$/m);
+  assert.match(orchestrator, /^tools: \["\*", "agent"\]$/m);
   assert.match(orchestrator, /use the enabled `agent` tool to invoke exactly one custom agent named `ai-sdlc`/);
 });
 
